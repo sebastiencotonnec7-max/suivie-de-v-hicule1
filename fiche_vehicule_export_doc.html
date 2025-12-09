@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Fiche de sortie véhicule — Export .doc</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{max-width:880px;margin:24px auto;padding:18px;background:#f7f7fb;color:#111}
+    h1{font-size:22px;margin-bottom:6px}
+    label{display:block;margin-top:12px;font-weight:600}
+    input,select,textarea{width:100%;padding:8px;margin-top:6px;border:1px solid #cbd5e1;border-radius:6px}
+    .row{display:flex;gap:12px}
+    .col{flex:1}
+    .small{width:160px}
+    .buttons{margin-top:16px;display:flex;gap:10px}
+    button{padding:10px 14px;border-radius:8px;border:0;background:#0b63d6;color:white;cursor:pointer}
+    button.alt{background:#4b5563}
+    #results{margin-top:14px;padding:12px;background:white;border-radius:8px;border:1px solid #e6edf8}
+    img.preview{max-width:200px;margin-top:8px;border-radius:6px;border:1px solid #ddd}
+    footer{margin-top:20px;font-size:13px;color:#555}
+  </style>
+</head>
+<body>
+  <h1>Fiche de sortie véhicule</h1>
+  <form id="form">
+    <label>Choix du véhicule
+      <select id="vehicule">
+        <option value="">-- Choisir --</option>
+        <option>Renault Trafic</option>
+        <option>Renault Trafic</option>
+        <option>Peugeot Tepee</option>
+      </select>
+    </label>
+
+    <div class="row">
+      <div class="col">
+        <label>Nom de la personne
+          <input id="nom" placeholder="Nom ou sélection" />
+        </label>
+      </div>
+      <div class="col small">
+        <label>Date
+          <input id="date" type="date" />
+        </label>
+      </div>
+    </div>
+
+    <h3>Kilométrage</h3>
+    <div class="row">
+      <div class="col">
+        <label>KM départ
+          <input id="kmDepart" type="number" step="0.1" />
+        </label>
+      </div>
+      <div class="col">
+        <label>KM arrivée
+          <input id="kmArrivee" type="number" step="0.1" />
+        </label>
+      </div>
+      <div class="col small">
+        <label>Distance parcourue (km)
+          <input id="distance" readonly />
+        </label>
+      </div>
+    </div>
+
+    <h3>Heures</h3>
+    <div class="row">
+      <div class="col small">
+        <label>Heure départ
+          <input id="heureDepart" type="time" />
+        </label>
+      </div>
+      <div class="col small">
+        <label>Heure arrivée
+          <input id="heureArrivee" type="time" />
+        </label>
+      </div>
+      <div class="col small">
+        <label>Durée
+          <input id="duree" readonly />
+        </label>
+      </div>
+    </div>
+
+    <label>Motif
+      <input id="motif" />
+    </label>
+    <label>Observation
+      <textarea id="obs" rows="3"></textarea>
+    </label>
+
+    <h3>Consommation</h3>
+    <div class="row">
+      <div class="col small">
+        <label>Litres consommés (remplissage)
+          <input id="litres" type="number" step="0.01" />
+        </label>
+      </div>
+      <div class="col small">
+        <label>Consommation (L/100 km)
+          <input id="l100" readonly />
+        </label>
+      </div>
+      <div class="col small">
+        <label>Consommation (L/km)
+          <input id="lkm" readonly />
+        </label>
+      </div>
+    </div>
+
+    <h3>Dommage / Photo</h3>
+    <label>Véhicule endommagé ?
+      <select id="dommage">
+        <option>Non</option>
+        <option>Oui</option>
+      </select>
+    </label>
+    <label>Photo du dommage (optionnel)
+      <input id="photo" type="file" accept="image/*" />
+      <img id="preview" class="preview" style="display:none" />
+    </label>
+
+    <div class="buttons">
+      <button type="button" id="calculer">Calculer consommation</button>
+      <button type="button" id="downloadDoc">Télécharger fiche (.doc)</button>
+      <button type="button" id="downloadJson" class="alt">Télécharger fiche (JSON)</button>
+      <button type="reset" class="alt">Réinitialiser</button>
+    </div>
+  </form>
+
+  <div id="results">
+    <strong>Résultats:</strong>
+    <div id="out">Aucun calcul effectué</div>
+  </div>
+
+  <footer>Cette version exporte la fiche au format .doc (HTML dans Word). L'image (si fournie) est intégrée dans le document.</footer>
+
+  <script>
+    const kmDepart = document.getElementById('kmDepart');
+    const kmArrivee = document.getElementById('kmArrivee');
+    const distance = document.getElementById('distance');
+    const heureDepart = document.getElementById('heureDepart');
+    const heureArrivee = document.getElementById('heureArrivee');
+    const duree = document.getElementById('duree');
+    const litres = document.getElementById('litres');
+    const l100 = document.getElementById('l100');
+    const lkm = document.getElementById('lkm');
+    const preview = document.getElementById('preview');
+    const photo = document.getElementById('photo');
+    const out = document.getElementById('out');
+
+    function calcDistance(){
+      const a = parseFloat(kmDepart.value);
+      const b = parseFloat(kmArrivee.value);
+      if (!isNaN(a) && !isNaN(b)){
+        const d = (b - a).toFixed(2);
+        distance.value = d;
+        return parseFloat(d);
+      }
+      distance.value = '';
+      return null;
+    }
+
+    function calcDuree(){
+      if (!heureDepart.value || !heureArrivee.value) { duree.value = ''; return null }
+      const [hs, ms] = heureDepart.value.split(':').map(Number);
+      const [he, me] = heureArrivee.value.split(':').map(Number);
+      const start = new Date(0,0,0,hs,ms);
+      const end = new Date(0,0,0,he,me);
+      let diff = (end - start)/1000/60; // minutes
+      if (diff < 0) diff += 24*60; // cross midnight
+      const hh = Math.floor(diff/60).toString().padStart(2,'0');
+      const mm = Math.round(diff%60).toString().padStart(2,'0');
+      duree.value = `${hh}h ${mm}m`;
+      return `${hh}h ${mm}m`;
+    }
+
+    function calcConso(){
+      const d = calcDistance();
+      const L = parseFloat(litres.value);
+      if (d && !isNaN(L) && d>0){
+        const c100 = ((L/d)*100).toFixed(2);
+        const ckm = (L/d).toFixed(4);
+        l100.value = c100;
+        lkm.value = ckm;
+        out.innerText = `Distance: ${d} km\nConsommation: ${c100} L/100km (${ckm} L/km)`;
+      } else {
+        l100.value = '';
+        lkm.value = '';
+        out.innerText = 'Informations insuffisantes pour calculer.';
+      }
+    }
+
+    document.getElementById('calculer').addEventListener('click', ()=>{
+      calcDistance();
+      calcDuree();
+      calcConso();
+    });
+
+    // preview image
+    let lastImageDataUrl = null;
+    photo.addEventListener('change', (e)=>{
+      const f = e.target.files[0];
+      if (!f) { preview.style.display='none'; lastImageDataUrl=null; return }
+      const reader = new FileReader();
+      reader.onload = function(ev){
+        preview.src = ev.target.result;
+        preview.style.display = 'block';
+        lastImageDataUrl = ev.target.result;
+      }
+      reader.readAsDataURL(f);
+    });
+
+    // build data object
+    function collectData(){
+      return {
+        vehicule: document.getElementById('vehicule').value,
+        nom: document.getElementById('nom').value,
+        date: document.getElementById('date').value,
+        kmDepart: kmDepart.value,
+        kmArrivee: kmArrivee.value,
+        distance: distance.value,
+        heureDepart: heureDepart.value,
+        heureArrivee: heureArrivee.value,
+        duree: duree.value,
+        motif: document.getElementById('motif').value,
+        observation: document.getElementById('obs').value,
+        litres: litres.value,
+        l100: l100.value,
+        lkm: lkm.value,
+        dommage: document.getElementById('dommage').value,
+        photoDataUrl: lastImageDataUrl
+      };
+    }
+
+    // download JSON
+    document.getElementById('downloadJson').addEventListener('click', ()=>{
+      const data = collectData();
+      const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `fiche-vehicule-${data.nom||'inconnu'}.json`; document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    // download .doc (HTML wrapped)
+    document.getElementById('downloadDoc').addEventListener('click', ()=>{
+      calcDistance(); calcDuree(); calcConso();
+      const d = collectData();
+      // Build an HTML document string that Word can open as a .doc
+      const docHtml = `<!doctype html><html><head><meta charset="utf-8"><title>Fiche véhicule</title></head><body>`+
+        `<h1>Fiche de sortie véhicule</h1>`+
+        `<table style="width:100%;border-collapse:collapse;font-family:Arial;">`+
+        `<tr><td style="padding:6px;border:1px solid #ccc"><strong>Véhicule</strong></td><td style="padding:6px;border:1px solid #ccc">${escapeHtml(d.vehicule)}</td></tr>`+
+        `<tr><td style="padding:6px;border:1px solid #ccc"><strong>Nom</strong></td><td style="padding:6px;border:1px solid #ccc">${escapeHtml(d.nom)}</td></tr>`+
+        `<tr><td style="padding:6px;border:1px solid #ccc"><strong>Date</strong></td><td style="padding:6px;border:1px solid #ccc">${escapeHtml(d.date)}</td></tr>`+
+        `<tr><td style="padding:6px;border:1px solid #ccc"><strong>KM départ</strong></td><td style="padding:6px;border:1px solid #ccc">${escapeHtml(d.kmDepart)}</td></tr>`+
+        `<tr><td style="padding:6px;border:1px solid #ccc"><strong>KM arrivée</strong></td><td style="padding:6px;border:1px solid #ccc">${escapeHtml(d.kmArrivee)}</td></tr>`+
+        `<tr><td style="padding:6px;border:1px solid #ccc"><strong>Distance parcourue (km)</strong></td><td style="padding:6px;border:1px solid #ccc">${escapeHtml(d.distance)}</td></tr>`+
+        `<tr><td style="padding:6px;border:1px solid #ccc"><strong>Heure départ</strong></td><td style="padding:6px;border:1px solid #ccc">${escapeHtml(d.heureDepart)}</td></tr>`+
+        `<tr><td style="padding:6px;border:1px solid #ccc"><strong>Heure arrivée</strong></td><td style="padding:6px;border:1px solid #ccc">${escapeHtml(d.heureArrivee)}</td></tr>`+
+        `<tr><td style="padding:6px;border:1px solid #ccc"><strong>Durée</strong></td><td style="padding:6px;border:1px solid #ccc">${escapeHtml(d.duree)}</td></tr>`+
+        `<tr><td style="padding:6px;border:1px solid #ccc"><strong>Motif</strong></td><td style="padding:6px;border:1px solid #ccc">${escapeHtml(d.motif)}</td></tr>`+
+        `<tr><td style="padding:6px;border:1px solid #ccc"><strong>Observation</strong></td><td style="padding:6px;border:1px solid #ccc">${escapeHtml(d.observation)}</td></tr>`+
+        `<tr><td style="padding:6px;border:1px solid #ccc"><strong>Litres</strong></td><td style="padding:6px;border:1px solid #ccc">${escapeHtml(d.litres)}</td></tr>`+
+        `<tr><td style="padding:6px;border:1px solid #ccc"><strong>Consommation (L/100km)</strong></td><td style="padding:6px;border:1px solid #ccc">${escapeHtml(d.l100)}</td></tr>`+
+        `<tr><td style="padding:6px;border:1px solid #ccc"><strong>Dommage</strong></td><td style="padding:6px;border:1px solid #ccc">${escapeHtml(d.dommage)}</td></tr>`+
+        `</table>`;
+
+      let finalHtml = docHtml;
+      if (d.photoDataUrl){
+        finalHtml += `<h3>Photo du dommage</h3><img src="${d.photoDataUrl}" style="max-width:600px;border:1px solid #ccc"/>`;
+      }
+      finalHtml += `</body></html>`;
+
+      const blob = new Blob([finalHtml], {type: 'application/msword'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const safeName = (d.nom||'fiche').replace(/[^a-z0-9-_]/ig,'_');
+      a.download = `fiche-vehicule-${safeName}.doc`;
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    // helpers
+    function escapeHtml(str){
+      if (!str && str !== 0) return '';
+      return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;').replace(/\'/g,'&#39;');
+    }
+
+    // update live when numbers change
+    kmDepart.addEventListener('input', ()=>{ calcDistance(); });
+    kmArrivee.addEventListener('input', ()=>{ calcDistance(); });
+    heureDepart.addEventListener('change', ()=>{ calcDuree(); });
+    heureArrivee.addEventListener('change', ()=>{ calcDuree(); });
+    litres.addEventListener('input', ()=>{ /* optional auto-update */ });
+
+    // reset preview on form reset
+    document.getElementById('form').addEventListener('reset', ()=>{ setTimeout(()=>{preview.style.display='none'; lastImageDataUrl=null; out.innerText='Aucun calcul effectué'; distance.value=''; l100.value=''; lkm.value=''; duree.value=''; },10); });
+  </script>
+</body>
+</html>
